@@ -14,7 +14,12 @@ Your Claude subscription limits as two thin bars right above the Windows taskbar
 - **Marker:** pace. It shows how much of the time window has passed. A fill that stops before the marker means you are under pace; a fill that goes past it means you are using your limit too fast.
 - Bars turn orange from 80%, red from 95%, and gray when the numbers are more than 5 minutes old.
 
-Hover over the bars for exact numbers, pace and reset times. The numbers refresh once a minute, without using any tokens.
+Hover over the bars for exact numbers, reset times and two ways to use a limit evenly:
+
+- **On Pace:** what gets you back on pace: how long to pause if you are over, or how much more you can use if you are under. Within 2% of the marker counts as on pace, and the line disappears.
+- **Budget:** the steady use, per hour or per day, that makes what is left last exactly until the reset. In the last hour (or the last day of the week) it shows simply what is left.
+
+Each limit is planned on its own, so follow the stricter one. The numbers refresh once a minute, without using any tokens.
 
 > This is an unofficial project. It is not affiliated with or endorsed by Anthropic, Apple or Microsoft.
 

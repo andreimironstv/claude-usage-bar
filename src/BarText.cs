@@ -20,13 +20,34 @@ namespace ClaudeUsageBar
         static readonly TimeSpan SessionLength = TimeSpan.FromHours(5);
         static readonly TimeSpan WeekLength = TimeSpan.FromDays(7);
 
+        /// <summary>Usage this close to the elapsed time, in percent, counts as on pace.</summary>
+        const double Tolerance = 2;
+
+        static TimeSpan LengthOf(Limit limit)
+        {
+            return limit == Limit.Session ? SessionLength : WeekLength;
+        }
+
         /// <summary>Elapsed time in percent; null when the reset time is unknown.</summary>
         public static double? Elapsed(UsageWindow window, Limit limit, DateTime now)
         {
             if (window == null || window.ResetsAt == null) return null;
-            TimeSpan length = limit == Limit.Session ? SessionLength : WeekLength;
-            double left = Until(window.ResetsAt.Value, now).TotalSeconds / length.TotalSeconds;
+            double left = Until(window.ResetsAt.Value, now).TotalSeconds / LengthOf(limit).TotalSeconds;
             return Math.Max(0, Math.Min(100, 100 * (1 - left)));
+        }
+
+        /// <returns>1 over pace, 0 on pace, -1 under pace.</returns>
+        public static int Compare(double percent, double elapsed)
+        {
+            double ahead = percent - elapsed;
+            return Math.Abs(ahead) <= Tolerance ? 0 : Math.Sign(ahead);
+        }
+
+        /// <summary>How long a pause has to be until the elapsed time catches up and usage counts as on pace again.</summary>
+        public static TimeSpan Pause(double percent, double elapsed, Limit limit)
+        {
+            double ahead = Math.Max(0, percent - elapsed - Tolerance);
+            return TimeSpan.FromTicks((long)(LengthOf(limit).Ticks * ahead / 100));
         }
 
         /// <summary>Computed in UTC, so that daylight saving changes do not add or lose an hour.</summary>
@@ -59,6 +80,8 @@ namespace ClaudeUsageBar
         {
             string text = section.Name + ": " + section.Used;
             if (section.Elapsed.Length > 0) text += ", " + L.T("time elapsed", "timp scurs") + " " + section.Elapsed;
+            if (section.OnPace.Length > 0) text += ", " + L.T("on pace", "în ritm") + " " + section.OnPace;
+            if (section.Budget.Length > 0) text += ", " + L.T("budget", "buget") + " " + section.Budget;
             if (section.Reset.Length > 0) text += ", " + L.T("resets", "se resetează") + " " + section.Reset;
             return text;
         }
@@ -70,9 +93,32 @@ namespace ClaudeUsageBar
 
         public static string Elapsed(double percent, double elapsed)
         {
-            string verdict = Math.Abs(percent - elapsed) < 2 ? L.T("on pace", "în ritm")
-                : percent > elapsed ? L.T("over pace", "peste ritm") : L.T("under pace", "sub ritm");
+            int pace = Pace.Compare(percent, elapsed);
+            string verdict = pace == 0 ? L.T("on pace", "în ritm")
+                : pace > 0 ? L.T("over pace", "peste ritm") : L.T("under pace", "sub ritm");
             return Math.Round(elapsed) + "%, " + verdict;
+        }
+
+        /// <summary>What it takes to get on pace: "in 1 hr 20 min, if you pause", "if you use 13% more"; empty when already there.</summary>
+        public static string OnPace(double percent, double elapsed, Limit limit)
+        {
+            int pace = Pace.Compare(percent, elapsed);
+            if (pace == 0) return "";
+            if (pace > 0) return L.T("in ", "peste ") + Remaining(Pace.Pause(percent, elapsed, limit)) + L.T(", if you pause", ", dacă faci pauză");
+            // From the rounded number, so that it matches the ones on the card.
+            string more = Percent(Math.Round(elapsed) - percent);
+            return L.T("if you use " + more + " more", "dacă mai folosești " + more);
+        }
+
+        /// <summary>The steady use that spends exactly what is left by the reset: "24% per hour", "13% per day".</summary>
+        public static string Budget(double percent, TimeSpan left, Limit limit)
+        {
+            double rest = 100 - percent, units = limit == Limit.Session ? left.TotalHours : left.TotalDays;
+            // In the last hour or day a rate would promise more than there is.
+            if (units <= 1) return Percent(rest) + L.T(" until the reset", " până la resetare");
+            double rate = rest / units;
+            return Percent(rate < 10 ? rate : Math.Round(rate))
+                + (limit == Limit.Session ? L.T(" per hour", " pe oră") : L.T(" per day", " pe zi"));
         }
 
         /// <summary>"5:30 PM, in 3 hr 8 min", "Sat 8:00 AM, in 5 days 17 hr".</summary>

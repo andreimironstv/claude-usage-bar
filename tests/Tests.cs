@@ -27,6 +27,7 @@ namespace ClaudeUsageBar
             WritesTexts();
             FitsCard();
             MeasuresPace();
+            PlansUsage();
             FitsWindows();
             if (args.Length == 1) RenderSamples(args[0]);
             Console.WriteLine(failed == 0 ? "All tests passed." : failed + " tests failed.");
@@ -95,14 +96,14 @@ namespace ClaudeUsageBar
             Equal("en under a minute", "1 min", BarText.Remaining(TimeSpan.FromSeconds(20)));
             Equal("en rounds up to an hour", "1 hr", BarText.Remaining(new TimeSpan(0, 59, 30)));
             Equal("en tomorrow", "Tomorrow 8:00 AM", BarText.Moment(new DateTime(2026, 12, 28, 8, 0, 0), Now));
-            Equal("en session", "5-Hour Limit: 4%, time elapsed 28%, under pace, resets 5:30 PM, in 3 hr 35 min", Session(s));
-            Equal("en week", "Weekly Limit: 29%, time elapsed 18%, over pace, resets Sat 8:00 AM, in 5 days 18 hr", Week(s));
+            Equal("en session", "5-Hour Limit: 4%, time elapsed 28%, under pace, on pace if you use 24% more, budget 27% per hour, resets 5:30 PM, in 3 hr 35 min", Session(s));
+            Equal("en week", "Weekly Limit: 29%, time elapsed 18%, over pace, on pace in 15 hr 27 min, if you pause, budget 12% per day, resets Sat 8:00 AM, in 5 days 18 hr", Week(s));
             Equal("on pace", "31%, on pace", BarText.Elapsed(30, 31));
 
             L.Romanian = true;
             BarText.Clock = twentyFour;
-            Equal("ro session", "Limita de 5 ore: 4%, timp scurs 28%, sub ritm, se resetează 17:30, peste 3 h 35 min", Session(s));
-            Equal("ro week", "Limita săptămânală: 29%, timp scurs 18%, peste ritm, se resetează sâm. 08:00, peste 5 zile 18 h", Week(s));
+            Equal("ro session", "Limita de 5 ore: 4%, timp scurs 28%, sub ritm, în ritm dacă mai folosești 24%, buget 27% pe oră, se resetează 17:30, peste 3 h 35 min", Session(s));
+            Equal("ro week", "Limita săptămânală: 29%, timp scurs 18%, peste ritm, în ritm peste 15 h 27 min, dacă faci pauză, buget 12% pe zi, se resetează sâm. 08:00, peste 5 zile 18 h", Week(s));
             s.Session.ResetsAt = null;
             Equal("no reset time", "Limita de 5 ore: 4%", Session(s));
 
@@ -129,6 +130,9 @@ namespace ClaudeUsageBar
                     FitsRow(L.T("Time Elapsed", "Timp scurs"), s.Elapsed);
                     FitsRow(L.T("Resets", "Se resetează"), s.Reset);
                 }
+                FitsRow(L.T("On Pace", "În ritm"), BarText.OnPace(99.5, 0, Limit.Week));
+                FitsRow(L.T("On Pace", "În ritm"), BarText.OnPace(0.5, 99, Limit.Week));
+                FitsRow(L.T("Budget", "Buget"), BarText.Budget(0.5, TimeSpan.FromHours(20), Limit.Week));
             }
             L.Romanian = false;
             BarText.Clock = System.Globalization.CultureInfo.GetCultureInfo("en-US").DateTimeFormat;
@@ -162,6 +166,35 @@ namespace ClaudeUsageBar
             Equal("pace at the end", 100.0, PaceAt(TimeSpan.Zero));
             Equal("pace after the reset", 100.0, PaceAt(TimeSpan.FromMinutes(-10)));
             Equal("pace without a reset", null, Pace.Elapsed(new UsageWindow { Percent = 4 }, Limit.Session, Now));
+        }
+
+        static void PlansUsage()
+        {
+            // 3 hr of the 5 hr are left: 40% of the time has passed.
+            Equal("over pace: pause", "in 1 hr 24 min, if you pause", Plan(70, 180).OnPace);
+            Equal("over pace: budget", "10% per hour", Plan(70, 180).Budget);
+            Equal("under pace: use more", "if you use 15% more", Plan(25, 180).OnPace);
+            Equal("under pace: budget", "25% per hour", Plan(25, 180).Budget);
+            Equal("on pace: nothing to do", "", Plan(41, 180).OnPace);
+            Equal("on pace: budget", "20% per hour", Plan(41, 180).Budget);
+            Equal("edge of the tolerance", "", Plan(42, 180).OnPace);
+            Equal("small budgets keep a decimal", "1.7% per hour", Plan(95, 180).Budget);
+
+            // The card has to keep its word: on pace right after the announced pause, not before.
+            TimeSpan pause = Pace.Pause(70, 40, Limit.Session);
+            Equal("still over pace before the end of the pause", "68%, over pace", Plan(70, 180 - pause.TotalMinutes + 1).Elapsed);
+            Equal("on pace after the pause", "68%, on pace", Plan(70, 180 - pause.TotalMinutes - 0.01).Elapsed);
+
+            Equal("last hour: what is left", "72% until the reset", Plan(28, 45).Budget);
+            Equal("limit used up: no plan", "", Plan(100, 180).OnPace + Plan(100, 180).Budget);
+            Equal("after the reset: no plan", "", Plan(28, 0).OnPace + Plan(28, -5).Budget);
+            CardSection unknown = CardModel.Section(Limit.Session, new UsageWindow { Percent = 28 }, false, Now);
+            Equal("no reset time: no plan", "", unknown.OnPace + unknown.Budget);
+        }
+
+        static CardSection Plan(double percent, double minutesLeft)
+        {
+            return CardModel.Section(Limit.Session, new UsageWindow { Percent = percent, ResetsAt = Now.AddMinutes(minutesLeft) }, false, Now);
         }
 
         static double PaceAt(TimeSpan left)
@@ -292,7 +325,7 @@ namespace ClaudeUsageBar
             const int Taskbar = 80, Gap = 16;
             CardModel model = Model(28, 24, false, "", null);
             Size card = CardRenderer.Measure(model, Scale), menuSize = MenuRenderer.Measure(menu, Scale);
-            using (var scene = new Bitmap(1520, 660, PixelFormat.Format32bppRgb))
+            using (var scene = new Bitmap(1520, 800, PixelFormat.Format32bppRgb))
             using (var strip = new Canvas(new Size(scene.Width, BarRenderer.HeightFor(Scale))))
             {
                 int barTop = scene.Height - Taskbar - strip.Size.Height;

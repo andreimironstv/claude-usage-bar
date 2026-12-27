@@ -9,6 +9,8 @@ namespace ClaudeUsageBar
         public string Name;
         public string Used;
         public string Elapsed;
+        public string OnPace;
+        public string Budget;
         public string Reset;
         public BarRow Bar;
     }
@@ -24,11 +26,15 @@ namespace ClaudeUsageBar
         public static CardSection Section(Limit limit, UsageWindow window, bool stale, DateTime now)
         {
             double? elapsed = Pace.Elapsed(window, limit, now);
+            // Nothing left to plan once the limit is used up or the time window is over.
+            bool plan = elapsed < 100 && window.Percent < 100;
             return new CardSection
             {
                 Name = BarText.NameOf(limit),
                 Used = BarText.Percent(window.Percent),
                 Elapsed = elapsed == null ? "" : BarText.Elapsed(window.Percent, elapsed.Value),
+                OnPace = plan ? BarText.OnPace(window.Percent, elapsed.Value, limit) : "",
+                Budget = plan ? BarText.Budget(window.Percent, Pace.Until(window.ResetsAt.Value, now), limit) : "",
                 Reset = BarText.Reset(window, now),
                 Bar = new BarRow { Limit = limit, Percent = window.Percent, Pace = elapsed, Stale = stale }
             };
@@ -119,6 +125,8 @@ namespace ClaudeUsageBar
                 y += Px(BarBand);
 
                 Detail(L.T("Time Elapsed", "Timp scurs"), section.Elapsed);
+                Detail(L.T("On Pace", "În ritm"), section.OnPace);
+                Detail(L.T("Budget", "Buget"), section.Budget);
                 Detail(L.T("Resets", "Se resetează"), section.Reset);
             }
 
