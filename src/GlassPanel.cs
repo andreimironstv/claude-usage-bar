@@ -6,8 +6,8 @@ using System.Windows.Forms;
 namespace ClaudeUsageBar
 {
     /// <summary>
-    /// Floating glass panel. Windows 10 cannot round the corners of a translucent window, so the panel draws its own
-    /// glass, corners and shadow with per-pixel transparency. The same code runs on Windows 10 and 11.
+    /// Panel above the bar. Windows 10 cannot round the corners of a translucent window, so the panel draws its own
+    /// background, corners and shadow with per-pixel transparency. The same code runs in every style.
     /// </summary>
     abstract class GlassPanel : Form
     {
@@ -17,7 +17,7 @@ namespace ClaudeUsageBar
         readonly Stopwatch clock = new Stopwatch();
         Rectangle window;
         Backdrop backdrop;
-        int[] surface;
+        int[] pixels; // the panel without its content
         Canvas canvas;
         float opacity, startOpacity;
         bool closing;
@@ -52,6 +52,8 @@ namespace ClaudeUsageBar
             get { return 0; }
         }
 
+        protected abstract Surface Surface { get; }
+
         protected abstract void Render(Canvas canvas, Rectangle panel);
 
         protected override CreateParams CreateParams
@@ -66,7 +68,7 @@ namespace ClaudeUsageBar
 
         new int Margin
         {
-            get { return MenuMetrics.Px(Glass.Margin, Zoom); }
+            get { return Style.Px(Glass.Margin, Zoom); }
         }
 
         protected void Open(Rectangle panel, float scale)
@@ -74,8 +76,8 @@ namespace ClaudeUsageBar
             Zoom = scale;
             HideNow();
             Place(panel);
-            backdrop = Theme.Transparency ? Backdrop.Capture(window, scale) : null;
-            surface = Glass.Render(window, backdrop, Theme.Panel, scale);
+            backdrop = Theme.Transparency && !Surface.IsSolid ? Backdrop.Capture(window, scale, Glass.Blur) : null;
+            pixels = Glass.Render(window, backdrop, Surface, scale);
 
             closing = false;
             opacity = 0;
@@ -89,7 +91,7 @@ namespace ClaudeUsageBar
         protected void Reshape(Rectangle panel)
         {
             Place(panel);
-            surface = Glass.Render(window, backdrop, Theme.Panel, Zoom);
+            pixels = Glass.Render(window, backdrop, Surface, Zoom);
             Repaint();
         }
 
@@ -103,8 +105,8 @@ namespace ClaudeUsageBar
 
         protected void Repaint()
         {
-            if (surface == null) return;
-            canvas.Load(surface);
+            if (pixels == null) return;
+            canvas.Load(pixels);
             Render(canvas, Panel);
             Present();
         }

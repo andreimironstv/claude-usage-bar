@@ -29,6 +29,13 @@ namespace ClaudeUsageBar
             MeasuresPace();
             PlansUsage();
             FitsWindows();
+            RecognizesDock();
+            PlacesDesktopPicture();
+            FloatsAboveDock();
+            PicksStyle();
+            KeepsPanelsReadable();
+            MatchesWindows10Menu();
+            WritesOnTransparency();
             if (args.Length == 1) RenderSamples(args[0]);
             Console.WriteLine(failed == 0 ? "All tests passed." : failed + " tests failed.");
             return failed == 0 ? 0 : 1;
@@ -109,11 +116,16 @@ namespace ClaudeUsageBar
 
             L.Romanian = false;
             BarText.Clock = twelve;
-            Palette p = Palette.Dark;
+            Palette p = Palette.Windows10Dark;
             Equal("normal color", p.Session, p.ColorFor(79.9, p.Session));
             Equal("warning color", p.Warning, p.ColorFor(80, p.Session));
             Equal("critical color", p.Critical, p.ColorFor(95, p.Session));
         }
+
+        static readonly Theme[] Themes =
+        {
+            Theme.Dock, Theme.Create(false, true, true, null), Theme.Create(false, false, true, null), Theme.Create(true, true, true, null), Theme.Create(true, false, true, null)
+        };
 
         /// <summary>Labels and values share a row: even the longest ones must not touch.</summary>
         static void FitsCard()
@@ -137,15 +149,26 @@ namespace ClaudeUsageBar
             L.Romanian = false;
             BarText.Clock = System.Globalization.CultureInfo.GetCultureInfo("en-US").DateTimeFormat;
 
-            List<string> lines = Typeface.Wrap("Claude Code did not respond within 30 seconds.", 11, Weight.Regular, 1, 120);
-            Equal("long text wraps", true, lines.Count > 1 && lines.TrueForAll(l => Typeface.Measure(l, 11, Weight.Regular, 1) <= 120));
-            Equal("kerning", true, Typeface.Measure("We", 13, Weight.Regular, 1) < Typeface.Measure("W", 13, Weight.Regular, 1) + Typeface.Measure("e", 13, Weight.Regular, 1));
+            foreach (Theme theme in Themes)
+            {
+                Typeface font = theme.Style.Font;
+                List<string> lines = font.Wrap("Claude Code did not respond within 30 seconds.", 11, Weight.Regular, 1, 120);
+                Equal("long text wraps", true, lines.Count > 1 && lines.TrueForAll(l => font.Measure(l, 11, Weight.Regular, 1) <= 120));
+            }
+            Typeface inter = Style.Mac.Font;
+            Equal("kerning", true, inter.Measure("We", 13, Weight.Regular, 1) < inter.Measure("W", 13, Weight.Regular, 1) + inter.Measure("e", 13, Weight.Regular, 1));
         }
 
         static void FitsRow(string label, string value)
         {
-            float width = Typeface.Measure(label, MenuMetrics.SmallText, Weight.Medium, 1) + Typeface.Measure(value, MenuMetrics.SmallText, Weight.Medium, 1);
-            Equal("fits: " + label + " " + value, true, width + 12 <= CardRenderer.Measure(new CardModel(), 1).Width - 2 * MenuMetrics.Side);
+            foreach (Theme theme in Themes)
+                foreach (float scale in new[] { 1f, 1.25f, 1.5f, 2f })
+                {
+                    Style style = theme.Style;
+                    float width = style.Font.Measure(label, style.DetailText, style.Plain, scale) + style.Font.Measure(value, style.DetailText, style.Plain, scale);
+                    float room = CardRenderer.Measure(new CardModel(), theme, scale).Width - 2 * style.CardSide * scale;
+                    Equal("fits at " + scale + ": " + label + " " + value, true, width + 12 * scale <= room);
+                }
         }
 
         static string Session(UsageSnapshot s)
@@ -222,45 +245,193 @@ namespace ClaudeUsageBar
                 WindowKeeper.Fit(new Rectangle(x, y, width, height), work, keepSize, resizable));
         }
 
-        /// <summary>Images for checking by eye: the bar, card and menu in various states, themes and scales.</summary>
-        static void RenderSamples(string folder)
+        static void RecognizesDock()
         {
-            Directory.CreateDirectory(folder);
-            Theme dark = Theme.Create(false, true, true, null), light = Theme.Create(false, false, true, null);
-            RenderBar(folder, "bar-normal", 8, 41, 30, 18, false, dark.Strip, 1f, 0);
-            RenderBar(folder, "bar-hover", 8, 41, 30, 18, false, dark.Strip, 1f, 1);
-            RenderBar(folder, "bar-warning", 83, 60, 97, 88, false, dark.Strip, 1f, 0);
-            RenderBar(folder, "bar-stale", 45, 50, 60, 30, true, dark.Strip, 1f, 0);
-            RenderBar(folder, "bar-light", 52, 40, 29, 70, false, light.Strip, 1f, 0);
-            RenderBar(folder, "bar-150", 8, 41, 30, 18, false, dark.Strip, 1.5f, 0);
+            // Not the real name: a running widget would react to it.
+            string name = @"Local\ClaudeUsageBar.Tests." + System.Diagnostics.Process.GetCurrentProcess().Id;
+            Equal("dock: not running", false, Metamorf.IsSet(name));
+            using (var ready = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, name))
+            {
+                Equal("dock: still starting", false, Metamorf.IsSet(name));
+                ready.Set();
+                Equal("dock: on the screen", true, Metamorf.IsSet(name));
+                Equal("dock: asking changes nothing", true, Metamorf.IsSet(name));
+                ready.Reset();
+                Equal("dock: leaving", false, Metamorf.IsSet(name));
+            }
+            Equal("dock: gone", false, Metamorf.IsSet(name));
+        }
 
-            CardModel normal = Model(8, 30, false, "", null);
-            CardModel old = Model(83, 97, true, "Updated 7 min ago", "Claude Code did not respond within 30 seconds.");
-            var empty = new CardModel { Status = "Click to retry", Message = "Claude Code was not found. Install it and sign in." };
-            RenderCard(folder, "card-normal", normal, dark.Panel, 1f, false);
-            RenderCard(folder, "card-stale", old, dark.Panel, 1f, false);
-            RenderCard(folder, "card-empty", empty, dark.Panel, 1f, false);
-            RenderCard(folder, "card-light", Model(83, 30, false, "", null), light.Panel, 1f, false);
-            RenderCard(folder, "card-solid", normal, dark.Panel, 1f, true);
-            RenderCard(folder, "card-200", normal, dark.Panel, 2f, false);
+        static void PlacesDesktopPicture()
+        {
+            var screen = new Size(1920, 1080);
+            Equal("picture: same shape", new RectangleF(0, 0, 1920, 1080), DesktopPicture.PlaceOf(DesktopPicture.Layout.Fill, new Size(3840, 2160), screen));
+            Equal("picture: fill", new RectangleF(0, -420, 1920, 1920), DesktopPicture.PlaceOf(DesktopPicture.Layout.Fill, new Size(1000, 1000), screen));
+            Equal("picture: fit", new RectangleF(420, 0, 1080, 1080), DesktopPicture.PlaceOf(DesktopPicture.Layout.Fit, new Size(1000, 1000), screen));
+            Equal("picture: center", new RectangleF(460, 40, 1000, 1000), DesktopPicture.PlaceOf(DesktopPicture.Layout.Center, new Size(1000, 1000), screen));
+            Equal("picture: stretch", new RectangleF(0, 0, 1920, 1080), DesktopPicture.PlaceOf(DesktopPicture.Layout.Stretch, new Size(1000, 1000), screen));
 
-            var menu = new List<MenuEntry>
+            using (Bitmap missing = new DesktopPicture(null, DesktopPicture.Layout.Fill, Color.Red).Cut(new Rectangle(0, 0, 100, 100), new Rectangle(0, 90, 100, 10)))
+                Equal("picture: size of the part", new Size(100, 10), missing.Size);
+        }
+
+        static void FloatsAboveDock()
+        {
+            foreach (float scale in new[] { 1f, 1.25f, 1.5f, 1.75f, 2f })
+            {
+                BarLayout layout = BarLayout.Floating;
+                var window = new Size(1920, layout.HeightFor(scale));
+                Rectangle plate = layout.PlateOf(window, scale);
+                Equal("plate inside the window at " + scale, true, new Rectangle(Point.Empty, window).Contains(plate) && plate.Bottom < window.Height);
+                foreach (bool upper in new[] { true, false })
+                {
+                    RectangleF row = layout.RowOf(upper, window.Width, 5, scale); // as thick as under the mouse
+                    row.Inflate(0, 3 * scale); // the marker with its edge
+                    Equal("row inside the plate at " + scale, true, ((RectangleF)plate).Contains(row));
+                }
+            }
+
+            foreach (Color desktop in new[] { Color.Black, Color.FromArgb(20, 60, 160), Color.White })
+                using (var picture = new Bitmap(400, 200, PixelFormat.Format32bppRgb))
+                {
+                    using (Graphics g = Graphics.FromImage(picture)) g.Clear(desktop);
+                    var window = new Rectangle(50, 80, 300, 30);
+                    Rectangle plate = BarLayout.Floating.PlateOf(window.Size, 1);
+                    int[] pixels = DockGlass.Render(window, plate, picture, Point.Empty, 1);
+                    Color middle = Color.FromArgb(pixels[15 * 300 + 150]);
+                    Equal("plate is solid on " + desktop, 255, (int)middle.A);
+                    Equal("plate stays light on " + desktop, true, middle.R * 0.299 + middle.G * 0.587 + middle.B * 0.114 > 150);
+                    Equal("shadow fades out before the dock on " + desktop, true, (uint)pixels[29 * 300 + 150] >> 24 <= 4);
+                    Equal("premultiplied on " + desktop, true, Array.TrueForAll(pixels, p => (p >> 16 & 255) <= (p >> 24 & 255) && (p >> 8 & 255) <= (p >> 24 & 255) && (p & 255) <= (p >> 24 & 255)));
+                }
+
+            Equal("the bar above the taskbar is unchanged", 19, BarLayout.Attached.HeightFor(1));
+            Equal("the bar above the taskbar fills its window", new Rectangle(0, 0, 1920, 19), BarLayout.Attached.PlateOf(new Size(1920, 19), 1));
+        }
+
+        static void PicksStyle()
+        {
+            Color accent = Color.FromArgb(0, 66, 117);
+            Equal("dock: style", Style.Mac, Theme.Dock.Style);
+            Equal("Windows 10: style", Style.Windows10, Theme.Create(false, true, true, null).Style);
+            Equal("Windows 11: style", Style.Windows11, Theme.Create(true, true, true, null).Style);
+            Equal("Windows 10: light", Palette.Windows10Light, Theme.Create(false, false, true, null).Panel);
+            Equal("Windows 11: light", Palette.Windows11Light, Theme.Create(true, false, true, null).Panel);
+            Equal("accent on a light taskbar: white on color", Palette.Windows11Dark, Theme.Create(true, false, true, accent).Strip);
+            Equal("accent on a light taskbar: light panels", Palette.Windows11Light, Theme.Create(true, false, true, accent).Panel);
+            Equal("no transparency: solid bar", 255, (int)Theme.Create(true, true, false, null).StripTint.A);
+        }
+
+        /// <summary>Whatever is under a translucent panel, its text keeps the contrast that Windows asks for: 4.5 to 1.</summary>
+        static void KeepsPanelsReadable()
+        {
+            foreach (Theme theme in Themes)
+                foreach (Color under in new[] { Color.Black, Color.White, Color.Red, Color.Yellow, Color.Blue, Color.FromArgb(120, 50, 200) })
+                    foreach (Surface surface in new[] { theme.Panel.Card, theme.Panel.Menu })
+                        using (var picture = new Bitmap(200, 200, PixelFormat.Format32bppRgb))
+                        {
+                            using (Graphics g = Graphics.FromImage(picture)) g.Clear(under);
+                            Backdrop backdrop = surface.IsSolid ? null : new Backdrop(picture, Point.Empty, 1, Glass.Blur);
+                            int[] pixels = Glass.Render(new Rectangle(0, 0, 200, 200), backdrop, surface, 1);
+                            Color panel = Color.FromArgb(pixels[100 * 200 + 100]);
+                            Equal("panel is opaque", 255, (int)panel.A);
+                            double contrast = Contrast(surface == theme.Panel.Card ? theme.Panel.SecondaryText : theme.Panel.Text, panel);
+                            Equal("readable over " + under + " on " + surface.Tint + ": " + contrast.ToString("0.0"), true, contrast >= 4.5);
+                        }
+        }
+
+        static double Contrast(Color text, Color panel)
+        {
+            float a = text.A / 255f;
+            double x = Light(text.R * a + panel.R * (1 - a), text.G * a + panel.G * (1 - a), text.B * a + panel.B * (1 - a)), y = Light(panel.R, panel.G, panel.B);
+            return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
+        }
+
+        static double Light(double red, double green, double blue)
+        {
+            Func<double, double> linear = v => v / 255 <= 0.03928 ? v / 255 / 12.92 : Math.Pow((v / 255 + 0.055) / 1.055, 2.4);
+            return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+        }
+
+        /// <summary>A real menu with the same commands, opened by Windows 10 22H2 at 100%, was 225 x 108.</summary>
+        static void MatchesWindows10Menu()
+        {
+            Theme theme = Theme.Create(false, true, true, null);
+            List<MenuEntry> menu = SampleMenu();
+            Equal("Windows 10 menu: size", new Size(225, 108), MenuRenderer.Measure(menu, theme.Style, 1));
+            Equal("Windows 10 menu: last row", new Rectangle(0, 83, 225, 22), MenuRenderer.RowOf(menu, 5, 225, theme.Style, 1));
+        }
+
+        /// <summary>Windows itself cannot write on a transparent surface: check that the letters bring their own opacity.</summary>
+        static void WritesOnTransparency()
+        {
+            foreach (Theme theme in Themes)
+                foreach (float scale in new[] { 1f, 2f })
+                    foreach (Color color in new[] { Color.White, Color.Black, Color.FromArgb(150, 255, 255, 255) })
+                        using (var canvas = new Canvas(new Size(200, 60)))
+                        {
+                            theme.Style.Font.Draw(canvas, "Ținta H", new RectangleF(20, 10, 160, 40), 14, Weight.Regular, color, scale, TextAlign.Left);
+                            canvas.Flush();
+                            int[] pixels = canvas.Read();
+                            int strongest = 0;
+                            bool clean = true;
+                            for (int i = 0; i < pixels.Length; i++)
+                            {
+                                int alpha = pixels[i] >> 24 & 255;
+                                strongest = Math.Max(strongest, alpha);
+                                clean &= Math.Abs((pixels[i] & 255) - alpha * color.B / 255) <= 1; // premultiplied, in the color asked for
+                            }
+                            Equal("text is opaque", true, strongest > color.A * 0.8 && strongest <= color.A);
+                            Equal("text has the right color", true, clean);
+                        }
+            using (var canvas = new Canvas(new Size(20, 10)))
+                Style.Windows10.Font.Draw(canvas, "Reaches out of the surface", new RectangleF(-30, -5, 60, 20), 12, Weight.Regular, Color.White, 1, TextAlign.Left);
+        }
+
+        static List<MenuEntry> SampleMenu()
+        {
+            return new List<MenuEntry>
             {
                 new MenuEntry { Text = "Refresh" }, new MenuEntry(),
                 new MenuEntry { Text = "Keep Windows Above Bar", IsChecked = () => true },
                 new MenuEntry { Text = "Open at Login", IsChecked = () => true }, new MenuEntry(),
                 new MenuEntry { Text = "Quit Claude Usage Bar" }
             };
-            RenderMenu(folder, "menu", menu, 2, dark.Panel, 1f);
-            RenderMenu(folder, "menu-light", menu, 2, light.Panel, 1f);
-            RenderMenu(folder, "menu-200", menu, 2, dark.Panel, 2f);
+        }
 
-            RenderPreview(folder, "preview-dark", menu, dark);
-            RenderPreview(folder, "preview-light", menu, light);
+        /// <summary>Images for checking by eye: the bar, card and menu in various states, themes and scales.</summary>
+        static void RenderSamples(string folder)
+        {
+            Directory.CreateDirectory(folder);
+            List<MenuEntry> menu = SampleMenu();
+            CardModel normal = Model(28, 24, false, "", null);
+            CardModel old = Model(83, 97, true, "Updated 7 min ago", "Claude Code did not respond within 30 seconds.");
+            var empty = new CardModel { Status = "Click to retry", Message = "Claude Code was not found. Install it and sign in." };
+
+            foreach (bool windows11 in new[] { false, true })
+                foreach (bool dark in new[] { true, false })
+                {
+                    Theme theme = Theme.Create(windows11, dark, true, null);
+                    string name = (windows11 ? "windows11" : "windows10") + (dark ? "-dark" : "-light");
+                    RenderBar(folder, name + "-bar", 28, 41, 24, 18, false, theme, 1f, 0);
+                    RenderBar(folder, name + "-bar-hover", 28, 41, 24, 18, false, theme, 1f, 1);
+                    RenderBar(folder, name + "-bar-warning", 83, 60, 97, 88, false, theme, 1f, 0);
+                    RenderBar(folder, name + "-bar-stale", 45, 50, 60, 30, true, theme, 1f, 0);
+                    foreach (float scale in new[] { 1f, 1.25f, 1.5f })
+                        RenderScene(folder, name + "-" + (int)(scale * 100), menu, normal, theme, dark, scale);
+                    RenderScene(folder, "preview-" + name, menu, normal, theme, dark, 2);
+                    RenderCard(folder, name + "-card-stale", old, theme, 1f, false);
+                    RenderCard(folder, name + "-card-empty", empty, theme, 1f, false);
+                    RenderCard(folder, name + "-card-solid", normal, theme, 1f, true);
+                }
+            RenderDock(folder, "dock", menu, 1);
+            RenderDock(folder, "dock-200", menu, 2);
 
             L.Romanian = true;
             BarText.Clock = System.Globalization.CultureInfo.GetCultureInfo("ro-RO").DateTimeFormat;
-            RenderCard(folder, "card-romanian", Model(8, 30, false, "Actualizat acum 2 h 59 min", null), dark.Panel, 1f, false);
+            foreach (bool windows11 in new[] { false, true })
+                RenderCard(folder, windows11 ? "windows11-romanian" : "windows10-romanian", Model(8, 30, false, "Actualizat acum 2 h 59 min", null),
+                    Theme.Create(windows11, true, true, null), 1f, false);
         }
 
         static CardModel Model(double session, double week, bool stale, string status, string message)
@@ -271,78 +442,99 @@ namespace ClaudeUsageBar
             return model;
         }
 
-        static void RenderBar(string folder, string name, double session, double sessionPace, double week, double weekPace, bool stale, Palette palette, float scale, float hover)
+        static void RenderBar(string folder, string name, double session, double sessionPace, double week, double weekPace, bool stale, Theme theme, float scale, float hover)
         {
-            using (var canvas = new Canvas(new Size(1920, BarRenderer.HeightFor(scale))))
+            using (var canvas = new Canvas(new Size(1920, BarLayout.Attached.HeightFor(scale))))
             {
-                canvas.Graphics.Clear(palette == Palette.Dark ? Color.FromArgb(38, 30, 54) : Color.FromArgb(230, 226, 236)); // approximates the acrylic
+                canvas.Graphics.Clear(theme.Strip.Text.R == 255 ? Color.FromArgb(38, 30, 54) : Color.FromArgb(230, 226, 236)); // approximates the acrylic
                 BarRenderer.Paint(canvas, new BarRow { Limit = Limit.Session, Percent = session, Pace = sessionPace, Stale = stale },
-                    new BarRow { Limit = Limit.Week, Percent = week, Pace = weekPace, Stale = stale }, palette, scale, hover);
+                    new BarRow { Limit = Limit.Week, Percent = week, Pace = weekPace, Stale = stale }, theme, scale, hover);
                 canvas.Image.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
             }
         }
 
-        static void RenderCard(string folder, string name, CardModel model, Palette palette, float scale, bool opaque)
+        /// <summary>The floating bar, the card and the menu in the style of the Metamorf dock, over a made-up wallpaper.</summary>
+        static void RenderDock(string folder, string name, List<MenuEntry> menu, float scale)
         {
-            RenderPanel(folder, name, CardRenderer.Measure(model, scale), palette, scale, opaque,
-                delegate(Canvas canvas, Rectangle panel) { CardRenderer.Paint(canvas, panel, model, palette, scale); });
-        }
-
-        static void RenderMenu(string folder, string name, List<MenuEntry> entries, int selected, Palette palette, float scale)
-        {
-            RenderPanel(folder, name, MenuRenderer.Measure(entries, scale), palette, scale, false,
-                delegate(Canvas canvas, Rectangle panel) { MenuRenderer.Paint(canvas, panel, entries, selected, palette, scale); });
-        }
-
-        /// <summary>The panel over a colorful test backdrop, shadow included.</summary>
-        static void RenderPanel(string folder, string name, Size size, Palette palette, float scale, bool opaque, Action<Canvas, Rectangle> paint)
-        {
-            int margin = MenuMetrics.Px(Glass.Margin, scale);
-            using (Bitmap scene = Scene(new Size(size.Width + 2 * margin, size.Height + 2 * margin)))
+            using (var scene = new Bitmap(Style.Px(760, scale), Style.Px(400, scale), PixelFormat.Format32bppRgb))
             {
-                PaintPanel(scene, new Rectangle(new Point(margin, margin), size), palette, scale, opaque, paint);
+                using (Graphics g = Graphics.FromImage(scene)) PaintWallpaper(g, scene.Size, false);
+                PaintDockStyle(scene, scene.Height - Style.Px(BarLayout.Floating.HeightFor(1) + 10, scale), Model(28, 24, false, "", null), menu, scale);
                 scene.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
             }
         }
 
-        static void PaintPanel(Bitmap scene, Rectangle panel, Palette palette, float scale, bool opaque, Action<Canvas, Rectangle> paint)
+        static void PaintDockStyle(Bitmap scene, int top, CardModel model, List<MenuEntry> menu, float scale)
         {
-            int margin = MenuMetrics.Px(Glass.Margin, scale);
+            BarLayout layout = Theme.Dock.Layout;
+            Theme theme = Theme.Dock;
+            var window = new Rectangle(0, top, scene.Width, layout.HeightFor(scale));
+            Rectangle plate = layout.PlateOf(window.Size, scale);
+            using (var strip = new Canvas(window.Size))
+            using (Graphics g = Graphics.FromImage(scene))
+            {
+                strip.Load(DockGlass.Render(window, plate, scene, Point.Empty, scale));
+                BarRenderer.Paint(strip, model.Sections[0].Bar, model.Sections[1].Bar, theme, scale, 0);
+                strip.Flush();
+                g.DrawImageUnscaled(strip.Image, window.Location);
+            }
+            int bottom = top + plate.Y - Style.Px(8, scale);
+            Size card = CardRenderer.Measure(model, theme, scale), menuSize = MenuRenderer.Measure(menu, theme.Style, scale);
+            PaintPanel(scene, new Rectangle(new Point(Style.Px(60, scale), bottom - card.Height), card), theme.Panel.Card, scale, true,
+                delegate(Canvas canvas, Rectangle panel) { CardRenderer.Paint(canvas, panel, model, theme, scale); });
+            PaintPanel(scene, new Rectangle(new Point(Style.Px(440, scale), bottom - menuSize.Height), menuSize), theme.Panel.Menu, scale, true,
+                delegate(Canvas canvas, Rectangle panel) { MenuRenderer.Paint(canvas, panel, menu, 2, theme, scale); });
+        }
+
+        /// <summary>The card over a colorful test backdrop, shadow included.</summary>
+        static void RenderCard(string folder, string name, CardModel model, Theme theme, float scale, bool opaque)
+        {
+            int margin = Style.Px(Glass.Margin, scale);
+            Size size = CardRenderer.Measure(model, theme, scale);
+            using (Bitmap scene = Scene(new Size(size.Width + 2 * margin, size.Height + 2 * margin)))
+            {
+                PaintPanel(scene, new Rectangle(new Point(margin, margin), size), theme.Panel.Card, scale, opaque,
+                    delegate(Canvas canvas, Rectangle panel) { CardRenderer.Paint(canvas, panel, model, theme, scale); });
+                scene.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
+            }
+        }
+
+        static void PaintPanel(Bitmap scene, Rectangle panel, Surface surface, float scale, bool opaque, Action<Canvas, Rectangle> paint)
+        {
+            int margin = Style.Px(Glass.Margin, scale);
             Rectangle window = Rectangle.Inflate(panel, margin, margin);
             using (var canvas = new Canvas(window.Size))
             {
-                canvas.Load(Glass.Render(window, opaque ? null : new Backdrop(scene, Point.Empty, scale), palette, scale));
+                canvas.Load(Glass.Render(window, opaque || surface.IsSolid ? null : new Backdrop(scene, Point.Empty, scale, Glass.Blur), surface, scale));
                 paint(canvas, new Rectangle(new Point(margin, margin), panel.Size));
                 canvas.Flush();
                 using (Graphics g = Graphics.FromImage(scene)) g.DrawImageUnscaled(canvas.Image, window.Location);
             }
         }
 
-        /// <summary>The picture in the README: bar, card and menu above a taskbar, over a made-up wallpaper, at 2x.</summary>
-        static void RenderPreview(string folder, string name, List<MenuEntry> menu, Theme theme)
+        /// <summary>The bar, card and menu above a taskbar, over a made-up wallpaper. At 200% this is the picture in the README.</summary>
+        static void RenderScene(string folder, string name, List<MenuEntry> menu, CardModel model, Theme theme, bool dark, float scale)
         {
-            const float Scale = 2;
-            const int Taskbar = 80, Gap = 16;
-            CardModel model = Model(28, 24, false, "", null);
-            Size card = CardRenderer.Measure(model, Scale), menuSize = MenuRenderer.Measure(menu, Scale);
-            using (var scene = new Bitmap(1520, 800, PixelFormat.Format32bppRgb))
-            using (var strip = new Canvas(new Size(scene.Width, BarRenderer.HeightFor(Scale))))
+            int taskbar = Style.Px(40, scale), gap = Style.Px(theme.Style.Gap, scale);
+            Size card = CardRenderer.Measure(model, theme, scale), menuSize = MenuRenderer.Measure(menu, theme.Style, scale);
+            using (var scene = new Bitmap(Style.Px(760, scale), Style.Px(416, scale), PixelFormat.Format32bppRgb))
+            using (var strip = new Canvas(new Size(scene.Width, theme.Layout.HeightFor(scale))))
             {
-                int barTop = scene.Height - Taskbar - strip.Size.Height;
+                int barTop = scene.Height - taskbar - strip.Size.Height;
                 strip.Graphics.Clear(Color.Transparent);
-                BarRenderer.Paint(strip, model.Sections[0].Bar, model.Sections[1].Bar, theme.Strip, Scale, 0);
+                BarRenderer.Paint(strip, model.Sections[0].Bar, model.Sections[1].Bar, theme, scale, 0);
                 strip.Flush();
                 using (Graphics g = Graphics.FromImage(scene))
                 using (var tint = new SolidBrush(theme.StripTint))
                 {
-                    PaintWallpaper(g, scene.Size, theme.Panel == Palette.Dark);
+                    PaintWallpaper(g, scene.Size, dark);
                     g.FillRectangle(tint, 0, barTop, scene.Width, scene.Height - barTop);
                     g.DrawImageUnscaled(strip.Image, 0, barTop);
                 }
-                PaintPanel(scene, new Rectangle(new Point(150, barTop - Gap - card.Height), card), theme.Panel, Scale, false,
-                    delegate(Canvas canvas, Rectangle panel) { CardRenderer.Paint(canvas, panel, model, theme.Panel, Scale); });
-                PaintPanel(scene, new Rectangle(new Point(900, barTop - Gap - menuSize.Height), menuSize), theme.Panel, Scale, false,
-                    delegate(Canvas canvas, Rectangle panel) { MenuRenderer.Paint(canvas, panel, menu, 2, theme.Panel, Scale); });
+                PaintPanel(scene, new Rectangle(new Point(Style.Px(75, scale), barTop - gap - card.Height), card), theme.Panel.Card, scale, false,
+                    delegate(Canvas canvas, Rectangle panel) { CardRenderer.Paint(canvas, panel, model, theme, scale); });
+                PaintPanel(scene, new Rectangle(new Point(Style.Px(450, scale), barTop - gap - menuSize.Height), menuSize), theme.Panel.Menu, scale, false,
+                    delegate(Canvas canvas, Rectangle panel) { MenuRenderer.Paint(canvas, panel, menu, 2, theme, scale); });
                 scene.Save(Path.Combine(folder, name + ".png"), ImageFormat.Png);
             }
         }

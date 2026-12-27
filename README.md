@@ -3,11 +3,11 @@
 Your Claude subscription limits as two thin bars right above the Windows taskbar, always in sight, like an experience bar in a game.
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/preview-light.png">
-  <img alt="Two thin progress bars above the taskbar, with the details card and the context menu open" src="docs/preview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/preview-windows10-light.png">
+  <img alt="Two thin progress bars above the taskbar, with the details card and the context menu open" src="docs/preview-windows10-dark.png">
 </picture>
 
-<sub>Drawn by the widget's own code with sample numbers: the details card (hover) and the context menu (right-click).</sub>
+<sub>The Windows 10 style, drawn by the widget's own code with sample numbers: the details card (hover) and the context menu (right-click). There is [one for Windows 11](#design) and one for the Metamorf dock too.</sub>
 
 - **Top bar, purple:** the 5-hour limit.
 - **Bottom bar, blue:** the weekly limit (all models).
@@ -68,13 +68,31 @@ If the card says "Claude Code did not report usage", the format of the answer ha
 
 ## Design
 
-The card and menu follow the context menu of macOS 27, measured on a real 2x screenshot: 24 pt rows, 11 pt separators, 12 pt corners, 13 and 11 pt text.
+The bar, card and menu have three styles. The widget picks the one that belongs to the taskbar it sits on, by itself, and changes it while it runs.
 
-- **Glass** ([`src/Glass.cs`](src/Glass.cs)): what is under a panel is captured once, when the panel opens, then blurred and tinted, with a bright rim and a soft shadow. If the picture underneath moves, the glass does not follow it while the panel is open.
-- **Font:** [Inter](https://github.com/rsms/inter), embedded in the program and not installed in Windows, with its spacing adjusted to match the width of SF Pro. Apple licenses SF Pro for its own platforms only.
-- **Bar:** made of the same material as the taskbar, so it looks like a part of it.
+| | Windows 10 | Windows 11 | Metamorf dock |
+|---|---|---|---|
+| **When** | Windows 10 taskbar | Windows 11 taskbar | the macOS theme of the Metamorf theme manager has replaced the taskbar with its dock |
+| **Bar** | taskbar acrylic, square ends | taskbar acrylic, round ends on a thin track | a floating plate of the same glass as the dock, tinted by the desktop picture |
+| **Card and menu** | square, standing on the bar | 8 pt corners, floating above the bar | the panels of the dock, light and solid |
+| **Font** | Segoe UI | Segoe UI Variable | Inter |
 
-Theme (dark or light), transparency and taskbar color come from the Windows settings and change on the fly. Texts are in English, or in Romanian on a Romanian Windows. Times follow your regional settings.
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/preview-windows11-light.png">
+  <img alt="The Windows 11 style: rounded card and menu floating above the bar" src="docs/preview-windows11-dark.png">
+</picture>
+
+<sub>The Windows 11 style. The picture was drawn on Windows 10, which does not have Segoe UI Variable, so its text is in Segoe UI.</sub>
+
+![The style for the Metamorf dock: a floating glass bar with a light card and menu](docs/preview-metamorf.png)
+
+<sub>The style for the Metamorf dock, over a made-up wallpaper, without the dock itself.</sub>
+
+- **Sizes and colors** ([`src/Style.cs`](src/Style.cs), [`src/Palette.cs`](src/Palette.cs)): the Windows 10 menu was measured on a real one and takes its colors from the system theme. The Windows 11 style follows WinUI, the Windows 11 controls. The dock style follows Metamorf and a macOS 27 menu, measured on a real 2x screenshot.
+- **Acrylic** ([`src/Glass.cs`](src/Glass.cs)): what is under a panel is captured once, when the panel opens, then blurred and tinted. If the picture underneath moves, the panel does not follow it while it is open.
+- **Fonts:** Segoe UI comes with Windows. [Inter](https://github.com/rsms/inter) is embedded in the program and not installed in Windows, with its spacing adjusted to match the width of SF Pro, which Apple licenses for its own platforms only.
+
+On the Windows taskbars, the theme (dark or light), transparency and taskbar color come from the Windows settings and change on the fly. Texts are in English, or in Romanian on a Romanian Windows. Times follow your regional settings.
 
 ## Build
 
@@ -86,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 This runs the tests and writes `dist\claude-usage-bar.exe`, using the C# compiler that comes with Windows. There are no dependencies to download.
 
-- `build.ps1 -Samples <folder>` also saves images of the bar, card and menu in various states, including the preview above.
+- `build.ps1 -Samples <folder>` also saves images of the bar, card and menu in every style and various states, including the ones on this page.
 - `tools\icon.ps1` redraws the icon.
 
 ## Uninstall

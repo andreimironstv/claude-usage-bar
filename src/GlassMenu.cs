@@ -7,8 +7,7 @@ using System.Windows.Forms;
 namespace ClaudeUsageBar
 {
     /// <summary>
-    /// The context menu. Behaves like one in macOS: the chosen command blinks once, then the menu fades out.
-    /// Also works from the keyboard (arrows, Enter, Esc, first letter) and is exposed to screen readers.
+    /// The context menu. Works from the keyboard (arrows, Enter, Esc, first letter) too and is exposed to screen readers.
     /// </summary>
     sealed class GlassMenu : GlassPanel
     {
@@ -30,21 +29,26 @@ namespace ClaudeUsageBar
             blink.Tick += delegate { Blink(); };
         }
 
-        /// <summary>Opens upwards, with its bottom left corner at the mouse, without covering the bar.</summary>
-        public void ShowAbove(Form bar, int mouseX, float scale)
+        protected override Surface Surface
         {
-            Size size = MenuRenderer.Measure(entries, scale);
-            int gap = MenuMetrics.Px(DetailsCard.Gap, scale);
+            get { return Theme.Panel.Menu; }
+        }
+
+        /// <summary>Opens upwards, with its bottom left corner at the mouse, without covering the bar, whose visible part starts at top.</summary>
+        public void ShowAbove(Form bar, int top, int mouseX, float scale)
+        {
+            Size size = MenuRenderer.Measure(entries, Theme.Style, scale);
+            int gap = Style.Px(Theme.Style.Gap, scale);
             int x = Math.Max(bar.Left + gap, Math.Min(bar.Right - gap - size.Width, mouseX));
             selected = chosen = -1;
             previousWindow = Native.GetForegroundWindow();
-            Open(new Rectangle(new Point(x, bar.Top - gap - size.Height), size), scale);
+            Open(new Rectangle(new Point(x, top - gap - size.Height), size), scale);
             Native.SetForegroundWindow(Handle); // to receive keys and to close on a click elsewhere
         }
 
         protected override void Render(Canvas canvas, Rectangle panel)
         {
-            MenuRenderer.Paint(canvas, panel, entries, blinks % 2 == 1 ? -1 : selected, Theme.Panel, Zoom);
+            MenuRenderer.Paint(canvas, panel, entries, blinks % 2 == 1 ? -1 : selected, Theme, Zoom);
         }
 
         public override void Dismiss()
@@ -67,6 +71,11 @@ namespace ClaudeUsageBar
             if (index < 0 || chosen >= 0 || !IsOpen) return;
             Select(index);
             chosen = index;
+            if (!Theme.Style.Blinks)
+            {
+                Run();
+                return;
+            }
             blinks = 1;
             Repaint();
             blink.Start();
@@ -79,6 +88,11 @@ namespace ClaudeUsageBar
             if (blinks < 3) return;
             blink.Stop();
             blinks = 0;
+            Run();
+        }
+
+        void Run()
+        {
             Action action = entries[chosen].Action;
             Dismiss();
             BeginInvoke(action);
@@ -97,7 +111,7 @@ namespace ClaudeUsageBar
 
         Rectangle RowOf(int index)
         {
-            return MenuRenderer.RowOf(entries, index, Panel.Width, Zoom);
+            return MenuRenderer.RowOf(entries, index, Panel.Width, Theme.Style, Zoom);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)

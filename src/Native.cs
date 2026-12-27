@@ -49,6 +49,7 @@ namespace ClaudeUsageBar
         const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         const int DWMWCP_DONOTROUND = 1;
 
+        public const int SPI_SETDESKWALLPAPER = 0x0014;
         const uint SPI_GETWORKAREA = 0x0030;
         const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
         const int DWMWA_CLOAKED = 14;
@@ -180,6 +181,9 @@ namespace ClaudeUsageBar
         [DllImport("user32.dll")]
         static extern int GetWindowLong(IntPtr hWnd, int index);
 
+        [DllImport("user32.dll")]
+        static extern int SetWindowLong(IntPtr hWnd, int index, int value);
+
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
 
@@ -239,6 +243,13 @@ namespace ClaudeUsageBar
 
             int corners = DWMWCP_DONOTROUND; // it sits flush against the taskbar
             if (IsWindows11) DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, ref corners, sizeof(int));
+        }
+
+        /// <summary>Lets a window switch between painting itself and PresentLayered.</summary>
+        public static void SetLayered(IntPtr window, bool layered)
+        {
+            int style = GetWindowLong(window, GWL_EXSTYLE), wanted = layered ? style | WS_EX_LAYERED : style & ~WS_EX_LAYERED;
+            if (wanted != style) SetWindowLong(window, GWL_EXSTYLE, wanted);
         }
 
         /// <summary>Shows an image with per-pixel transparency in place of the window content.</summary>

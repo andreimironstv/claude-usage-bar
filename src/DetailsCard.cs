@@ -7,8 +7,6 @@ namespace ClaudeUsageBar
     /// <summary>Card with the exact numbers, shown above the bar while the mouse is over it.</summary>
     sealed class DetailsCard : GlassPanel
     {
-        public const int Gap = 8;
-
         readonly Form bar;
         CardModel model = new CardModel();
         Rectangle place;
@@ -22,6 +20,11 @@ namespace ClaudeUsageBar
         protected override int Rise
         {
             get { return 6; }
+        }
+
+        protected override Surface Surface
+        {
+            get { return Theme.Panel.Card; }
         }
 
         protected override bool ShowWithoutActivation
@@ -43,7 +46,7 @@ namespace ClaudeUsageBar
         {
             model = value;
             if (!IsOpen) return;
-            Size size = CardRenderer.Measure(model, Zoom);
+            Size size = CardRenderer.Measure(model, Theme, Zoom);
             if (size == place.Size) Repaint();
             else
             {
@@ -52,19 +55,20 @@ namespace ClaudeUsageBar
             }
         }
 
-        public void ShowAbove(int mouseX, float scale)
+        /// <param name="top">Where the visible part of the bar starts.</param>
+        public void ShowAbove(int top, int mouseX, float scale)
         {
             if (IsOpen) return;
-            Size size = CardRenderer.Measure(model, scale);
-            int gap = MenuMetrics.Px(Gap, scale);
+            Size size = CardRenderer.Measure(model, Theme, scale);
+            int gap = Style.Px(Theme.Style.Gap, scale);
             int x = Math.Max(bar.Left + gap, Math.Min(bar.Right - gap - size.Width, mouseX - size.Width / 2));
-            place = new Rectangle(new Point(x, bar.Top - gap - size.Height), size);
+            place = new Rectangle(new Point(x, top - gap - size.Height), size);
             Open(place, scale);
         }
 
         protected override void Render(Canvas canvas, Rectangle panel)
         {
-            CardRenderer.Paint(canvas, panel, model, Theme.Panel, Zoom);
+            CardRenderer.Paint(canvas, panel, model, Theme, Zoom);
         }
     }
 }

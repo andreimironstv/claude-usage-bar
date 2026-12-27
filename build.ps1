@@ -13,8 +13,8 @@ $common = @('/nologo', '/codepage:65001', '/utf8output', '/optimize+', '/warn:4'
     '/r:System.Web.Extensions.dll')
 $common += 'Inter-Regular.ttf', 'Inter-Medium.ttf', 'Inter-SemiBold.ttf', 'OFL.txt' |
     ForEach-Object { "/resource:$(Join-Path $PSScriptRoot "src\fonts\$_"),$_" }
-$shared = 'UsageParser.cs', 'UsageReader.cs', 'BarRenderer.cs', 'BarText.cs', 'Native.cs', 'WindowKeeper.cs', 'Theme.cs', 'Canvas.cs', 'Typeface.cs', 'Glass.cs',
-    'CardRenderer.cs', 'MenuRenderer.cs' |
+$shared = 'UsageParser.cs', 'UsageReader.cs', 'BarRenderer.cs', 'BarText.cs', 'Native.cs', 'WindowKeeper.cs', 'Theme.cs', 'Style.cs', 'Palette.cs', 'Canvas.cs', 'Typeface.cs',
+    'InterFont.cs', 'WindowsFont.cs', 'Glass.cs', 'DockGlass.cs', 'DesktopPicture.cs', 'Metamorf.cs', 'CardRenderer.cs', 'MenuRenderer.cs' |
     ForEach-Object { Join-Path $PSScriptRoot "src\$_" }
 
 $tests = Join-Path $dist 'tests.exe'

@@ -41,88 +41,63 @@ namespace ClaudeUsageBar
         }
     }
 
-    /// <summary>Metrics of a macOS 27 menu, in points, measured on a real 2x screenshot.</summary>
-    public static class MenuMetrics
-    {
-        public const float Text = 13;
-        public const float SmallText = 11;
-        public const int Edge = 5;
-        public const int Side = 16;
-        public const int Row = 24;
-        public const int Separator = 11;
-
-        public static int Px(float points, float scale)
-        {
-            return (int)Math.Round(points * scale);
-        }
-
-        public static void PaintSeparator(Canvas canvas, Rectangle panel, int y, Palette palette, float scale)
-        {
-            int side = Px(Side, scale), line = Px(1, scale);
-            canvas.Fill(palette.Separator, new Rectangle(panel.X + side, y + (Px(Separator, scale) - line) / 2, panel.Width - 2 * side, line));
-        }
-    }
-
-    /// <summary>Lays out the details card on the grid of a macOS menu.</summary>
+    /// <summary>Lays out the details card.</summary>
     public sealed class CardRenderer
     {
-        const int Width = 290;
-        const int BarBand = 10;
-        const int BarHeight = 6;
-        const int SmallRow = 17;
-
         readonly CardModel model;
         readonly float scale;
         readonly Canvas canvas; // null when only measuring
+        readonly Style style;
         readonly Palette palette;
         readonly Rectangle panel;
         int y;
 
-        CardRenderer(CardModel model, float scale, Canvas canvas, Rectangle panel, Palette palette)
+        CardRenderer(CardModel model, Theme theme, float scale, Canvas canvas, Rectangle panel)
         {
             this.model = model;
             this.scale = scale;
             this.canvas = canvas;
             this.panel = panel;
-            this.palette = palette;
+            style = theme.Style;
+            palette = theme.Panel;
             y = panel.Y;
         }
 
-        public static Size Measure(CardModel model, float scale)
+        public static Size Measure(CardModel model, Theme theme, float scale)
         {
-            var renderer = new CardRenderer(model, scale, null, new Rectangle(0, 0, MenuMetrics.Px(Width, scale), 0), null);
+            var renderer = new CardRenderer(model, theme, scale, null, new Rectangle(0, 0, Style.Px(theme.Style.CardWidth, scale), 0));
             renderer.Layout();
             return new Size(renderer.panel.Width, renderer.y);
         }
 
-        public static void Paint(Canvas canvas, Rectangle panel, CardModel model, Palette palette, float scale)
+        public static void Paint(Canvas canvas, Rectangle panel, CardModel model, Theme theme, float scale)
         {
-            new CardRenderer(model, scale, canvas, panel, palette).Layout();
+            new CardRenderer(model, theme, scale, canvas, panel).Layout();
         }
 
         void Layout()
         {
-            y += Px(MenuMetrics.Edge);
+            y += Px(style.CardTop);
             if (canvas != null)
             {
-                Write(L.T("Claude Usage", "Limite Claude"), MenuMetrics.Row, MenuMetrics.Text, Weight.SemiBold, palette.Text, TextAlign.Left);
-                Write(model.Status, MenuMetrics.Row, MenuMetrics.SmallText, Weight.Medium, palette.SecondaryText, TextAlign.Right);
+                Write(L.T("Claude Usage", "Limite Claude"), style.CardRow, style.CardText, style.Heading, palette.Text, TextAlign.Left);
+                Write(model.Status, style.CardRow, style.DetailText, style.Plain, palette.SecondaryText, TextAlign.Right);
             }
-            y += Px(MenuMetrics.Row);
+            y += Px(style.CardRow);
 
             foreach (CardSection section in model.Sections)
             {
                 Divide();
                 if (canvas != null)
                 {
-                    Write(section.Name, MenuMetrics.Row, MenuMetrics.Text, Weight.Medium, palette.Text, TextAlign.Left);
-                    Write(section.Used, MenuMetrics.Row, MenuMetrics.Text, Weight.Medium, palette.Text, TextAlign.Right);
+                    Write(section.Name, style.CardRow, style.CardText, style.Plain, palette.Text, TextAlign.Left);
+                    Write(section.Used, style.CardRow, style.CardText, style.Plain, palette.Text, TextAlign.Right);
                 }
-                y += Px(MenuMetrics.Row);
+                y += Px(style.CardRow);
 
                 if (canvas != null)
-                    BarRenderer.PaintCapsule(canvas, new RectangleF(panel.X + Side, y + Px(1), panel.Width - 2 * Side, Px(BarHeight)), section.Bar, palette, scale);
-                y += Px(BarBand);
+                    BarRenderer.PaintRow(canvas, new RectangleF(panel.X + Side, y + Px(style.BarTop), panel.Width - 2 * Side, Px(style.BarHeight)), section.Bar, style, palette, scale);
+                y += Px(style.BarBand);
 
                 Detail(L.T("Time Elapsed", "Timp scurs"), section.Elapsed);
                 Detail(L.T("On Pace", "În ritm"), section.OnPace);
@@ -133,13 +108,13 @@ namespace ClaudeUsageBar
             if (!string.IsNullOrEmpty(model.Message))
             {
                 Divide();
-                foreach (string line in Typeface.Wrap(model.Message, MenuMetrics.SmallText, Weight.Medium, scale, panel.Width - 2 * Side))
+                foreach (string line in style.Font.Wrap(model.Message, style.DetailText, style.Plain, scale, panel.Width - 2 * Side))
                 {
-                    if (canvas != null) Write(line, SmallRow, MenuMetrics.SmallText, Weight.Medium, palette.Text, TextAlign.Left);
-                    y += Px(SmallRow);
+                    if (canvas != null) Write(line, style.DetailRow, style.DetailText, style.Plain, palette.Text, TextAlign.Left);
+                    y += Px(style.DetailRow);
                 }
             }
-            y += Px(MenuMetrics.Edge + 3);
+            y += Px(style.CardBottom);
         }
 
         void Detail(string label, string value)
@@ -147,31 +122,32 @@ namespace ClaudeUsageBar
             if (value.Length == 0) return;
             if (canvas != null)
             {
-                Write(label, SmallRow, MenuMetrics.SmallText, Weight.Medium, palette.SecondaryText, TextAlign.Left);
-                Write(value, SmallRow, MenuMetrics.SmallText, Weight.Medium, palette.SecondaryText, TextAlign.Right);
+                Write(label, style.DetailRow, style.DetailText, style.Plain, palette.SecondaryText, TextAlign.Left);
+                Write(value, style.DetailRow, style.DetailText, style.Plain, palette.SecondaryText, TextAlign.Right);
             }
-            y += Px(SmallRow);
+            y += Px(style.DetailRow);
         }
 
         void Divide()
         {
-            if (canvas != null) MenuMetrics.PaintSeparator(canvas, panel, y, palette, scale);
-            y += Px(MenuMetrics.Separator);
+            int line = Px(1);
+            if (canvas != null) canvas.Fill(palette.Separator, new Rectangle(panel.X + Side, y + (Px(style.CardSeparator) - line) / 2, panel.Width - 2 * Side, line));
+            y += Px(style.CardSeparator);
         }
 
         void Write(string text, int height, float points, Weight weight, Color color, TextAlign align)
         {
-            Typeface.Draw(canvas, text, new RectangleF(panel.X + Side, y, panel.Width - 2 * Side, Px(height)), points, weight, color, scale, align);
+            style.Font.Draw(canvas, text, new RectangleF(panel.X + Side, y, panel.Width - 2 * Side, Px(height)), points, weight, color, scale, align);
         }
 
         int Side
         {
-            get { return Px(MenuMetrics.Side); }
+            get { return Px(style.CardSide); }
         }
 
         int Px(float points)
         {
-            return MenuMetrics.Px(points, scale);
+            return Style.Px(points, scale);
         }
     }
 }

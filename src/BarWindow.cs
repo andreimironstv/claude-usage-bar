@@ -50,14 +50,14 @@ namespace ClaudeUsageBar
             AccessibleRole = AccessibleRole.ProgressBar;
             card = new DetailsCard(this);
             menu = BuildMenu();
-            hoverDelay.Tick += delegate { hoverDelay.Stop(); if (hovered && !menu.IsOpen) card.ShowAbove(Cursor.Position.X, ScaleFactor); };
+            hoverDelay.Tick += delegate { hoverDelay.Stop(); if (hovered && !menu.IsOpen) card.ShowAbove(Plate.Top, Cursor.Position.X, ScaleFactor); };
             clock.Tick += delegate { OnClock(); };
             animation.Tick += delegate { Animate(); };
         }
 
         void ReloadTheme()
         {
-            Theme theme = Theme.FromWindows();
+            Theme theme = Theme.Current();
             ApplyTheme(theme);
             card.Theme = menu.Theme = theme;
         }
@@ -95,6 +95,7 @@ namespace ClaudeUsageBar
         void OnClock()
         {
             UpdateFullscreen();
+            FollowDock();
 
             DateTime now = DateTime.Now;
             if (usage != null && usage.Session.ResetsAt != null)
@@ -111,6 +112,17 @@ namespace ClaudeUsageBar
             if (!locked && !stopped && DateTime.UtcNow >= nextReadUtc) BeginRead();
             RefreshView();
             keeper.KeepAll();
+        }
+
+        /// <summary>The Metamorf dock comes and goes with its theme, while the bar runs.</summary>
+        void FollowDock()
+        {
+            if (Metamorf.IsDockShown == IsFloating) return;
+            SetHovered(false);
+            card.HideNow();
+            menu.HideNow();
+            ReloadTheme();
+            DockAboveTaskbar();
         }
 
         void RequestRead()
@@ -209,7 +221,7 @@ namespace ClaudeUsageBar
             if (view != lastView)
             {
                 lastView = view;
-                Invalidate();
+                Redraw();
             }
         }
 
@@ -219,7 +231,7 @@ namespace ClaudeUsageBar
             if (usage != null)
                 done &= Step(ref shownSession, usage.Session.Percent, 0.12, 0.03) & Step(ref shownWeek, usage.Week.Percent, 0.12, 0.03);
             if (done) animation.Stop();
-            Invalidate();
+            Redraw();
         }
 
         static bool Step(ref double shown, double target, double speed, double tolerance)
@@ -236,7 +248,7 @@ namespace ClaudeUsageBar
             BarRenderer.Paint(canvas,
                 new BarRow { Limit = Limit.Session, Percent = shownSession, Pace = sessionPace, Stale = stale },
                 new BarRow { Limit = Limit.Week, Percent = shownWeek, Pace = weekPace, Stale = stale },
-                Theme.Strip, ScaleFactor, (float)hover);
+                Theme, ScaleFactor, (float)hover);
         }
 
         // ---- Mouse ----
@@ -279,7 +291,7 @@ namespace ClaudeUsageBar
             try
             {
                 Screen screen = Screen.PrimaryScreen;
-                int height = BarRenderer.HeightFor(ScaleFactor);
+                int height = Theme.Layout.HeightFor(ScaleFactor);
                 Rectangle target;
                 if (reserveSpace)
                 {
@@ -402,7 +414,7 @@ namespace ClaudeUsageBar
         {
             SetHovered(false);
             card.HideNow(); // or it would show through the glass of the menu
-            menu.ShowAbove(this, Cursor.Position.X, ScaleFactor);
+            menu.ShowAbove(this, Plate.Top, Cursor.Position.X, ScaleFactor);
         }
 
         void ToggleReserve()
